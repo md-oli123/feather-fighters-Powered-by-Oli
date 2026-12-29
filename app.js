@@ -219,6 +219,22 @@ function renderWaiting() {
     : [el('p', { className: 'muted', textContent: 'No new players waiting.' })]));
 }
 
+/** Keeps the organiser's waiting list live without redrawing forms being typed in. */
+async function checkNewPlayers() {
+  if (!state?.isAdmin || document.hidden) return;
+  const before = state;
+  const fresh = await store.getState(token, pin);
+  if (state !== before) return; // signed out or refreshed while waiting
+  const waiting = (players) => players.filter((p) => p.approved === false);
+  const key = (players) => waiting(players).map((p) => p.id).sort().join();
+  if (key(fresh.players) === key(state.players)) return;
+  const known = new Set(state.players.map((p) => p.id));
+  const joined = waiting(fresh.players).filter((p) => !known.has(p.id));
+  state.players = fresh.players;
+  renderWaiting();
+  if (joined.length) toast(`Waiting for approval: ${joined.map((p) => p.name).join(', ')}`);
+}
+
 function playerOption(p) {
   return el('option', { value: p.id, textContent: `${p.name} (${fmtMobile(p.mobile)})` });
 }
@@ -344,6 +360,9 @@ $('#pay-form').addEventListener('submit', (event) => {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && token) run(refresh);
 });
+
+// Errors are ignored here: a brief loss of connection should not raise a message every time.
+setInterval(() => checkNewPlayers().catch(() => {}), 10000);
 
 $('#rate').textContent = RATE_PER_HOUR;
 $('#demo-note').hidden = store.shared;
