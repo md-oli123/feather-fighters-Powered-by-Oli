@@ -25,7 +25,8 @@ Install: Android Chrome menu > *Install app*; iPhone Safari > Share > *Add to Ho
 
 ## Weekly use
 1. New players sign up and wait; the organiser approves them under **Organiser > New players**.
-   (On a new project the organiser enters the PIN on the waiting screen.) Approved players vote Yes or No.
+   (On a new project, approve the organiser's own player once in Supabase:
+   `update ff_players set approved = true where mobile = '9665XXXXXXXX';`) Approved players vote Yes or No.
 2. The organiser opens **Organiser**, saves the court hours and any miscellaneous expense for each day and records payments.
    **Organiser > Remove a player** signs a player out; their past games and payments are kept.
 3. After the day passes, the court fee plus miscellaneous expense is split between that day's Yes voters.

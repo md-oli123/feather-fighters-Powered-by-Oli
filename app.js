@@ -53,8 +53,8 @@ async function refresh() {
     if (error.message === 'Please sign in again.') signOut();
     throw error;
   }
-  // Not approved yet: only the waiting screen, unless the organiser PIN was entered.
-  if (state.approved === false && !state.isAdmin) return show(true, true);
+  // Not approved yet: only the waiting screen.
+  if (state.approved === false) return show(true, true);
   render();
   show(true);
 }
@@ -345,7 +345,6 @@ function unlock(event) {
 }
 
 $('#admin-login').addEventListener('submit', unlock);
-$('#pending-login').addEventListener('submit', unlock);
 $('#check-again').addEventListener('click', () => run(refresh));
 $('#pending-signout').addEventListener('click', signOut);
 
