@@ -8,8 +8,12 @@ class LocalStore {
   shared = false;
 
   #read() {
-    return JSON.parse(localStorage.getItem(DB_KEY) || 'null')
+    const db = JSON.parse(localStorage.getItem(DB_KEY) || 'null')
       || { players: [], sessions: [], votes: [], payments: [] };
+    // Data saved before approval and payment editing existed.
+    db.players.forEach((p) => { p.approved ??= true; });
+    db.payments.forEach((p, i) => { p.id ??= `old-${i}`; });
+    return db;
   }
 
   #write(db) {
@@ -37,7 +41,7 @@ class LocalStore {
       throw new Error('This number is registered under a different name.');
     }
     if (!player) {
-      player = { id: crypto.randomUUID(), name: fullName, mobile: number };
+      player = { id: crypto.randomUUID(), name: fullName, mobile: number, approved: false };
       db.players.push(player);
       this.#write(db);
     }
@@ -48,17 +52,23 @@ class LocalStore {
     const db = this.#read();
     const me = this.#player(db, token);
     if (pin) this.#admin(pin);
+    if (!me.approved && !pin) {
+      return { me: me.id, isAdmin: false, approved: false, players: [me], sessions: [], votes: [], payments: [] };
+    }
     return {
       ...db,
+      players: pin ? db.players : db.players.filter((p) => p.approved),
       payments: pin ? db.payments : db.payments.filter((p) => p.playerId === me.id),
       me: me.id,
       isAdmin: Boolean(pin),
+      approved: me.approved,
     };
   }
 
   async vote(token, date, playing) {
     const db = this.#read();
     const me = this.#player(db, token);
+    if (!me.approved) throw new Error('Waiting for organiser approval.');
     const today = todayISO();
     if (!isPlayDay(date) || date < today || date > addDays(today, 13)) {
       throw new Error('Voting is closed for that day.');
@@ -84,7 +94,32 @@ class LocalStore {
     if (!Number.isFinite(amount) || amount === 0) throw new Error('Enter an amount.');
     const db = this.#read();
     this.#player(db, playerId);
-    db.payments.push({ playerId, amount, date: todayISO() });
+    db.payments.push({ id: crypto.randomUUID(), playerId, amount, date: todayISO() });
+    this.#write(db);
+  }
+
+  async updatePayment(pin, id, amount) {
+    this.#admin(pin);
+    if (!Number.isFinite(amount)) throw new Error('Enter an amount.');
+    const db = this.#read();
+    const payment = db.payments.find((p) => String(p.id) === String(id));
+    if (!payment) throw new Error('Payment not found.');
+    if (amount === 0) db.payments = db.payments.filter((p) => p !== payment);
+    else payment.amount = amount;
+    this.#write(db);
+  }
+
+  async approve(pin, playerId) {
+    this.#admin(pin);
+    const db = this.#read();
+    this.#player(db, playerId).approved = true;
+    this.#write(db);
+  }
+
+  async reject(pin, playerId) {
+    this.#admin(pin);
+    const db = this.#read();
+    db.players = db.players.filter((p) => p.id !== playerId || p.approved);
     this.#write(db);
   }
 }
@@ -124,6 +159,18 @@ class SupabaseStore {
 
   addPayment(pin, playerId, amount) {
     return this.#rpc('ff_add_payment', { p_pin: pin, p_player: playerId, p_amount: amount });
+  }
+
+  updatePayment(pin, id, amount) {
+    return this.#rpc('ff_update_payment', { p_pin: pin, p_id: id, p_amount: amount });
+  }
+
+  approve(pin, playerId) {
+    return this.#rpc('ff_approve', { p_pin: pin, p_player: playerId });
+  }
+
+  reject(pin, playerId) {
+    return this.#rpc('ff_reject', { p_pin: pin, p_player: playerId });
   }
 }
 

@@ -39,6 +39,22 @@
       </form>
     </section>
 
+    <section id="pending" class="card" hidden>
+      <h2>Waiting for approval</h2>
+      <p>Your request to join is sent. You can vote once the organiser approves you.</p>
+      <p><button id="check-again" type="button" class="primary">Check again</button>
+        <button id="pending-signout" type="button" class="ghost">Sign out</button></p>
+      <details>
+        <summary>I am the organiser</summary>
+        <form id="pending-login">
+          <label>Organiser PIN
+            <input name="pin" type="password" required autocomplete="off">
+          </label>
+          <button class="primary">Unlock</button>
+        </form>
+      </details>
+    </section>
+
     <section id="dashboard" hidden>
       <div class="row">
         <div>
@@ -68,8 +84,8 @@
       <h2>My payments</h2>
       <div class="card" id="payments"></div>
 
-      <details class="card">
-        <summary>Organiser</summary>
+      <details class="card" id="organiser">
+        <summary>Organiser <span class="badge" id="waiting-count"></span></summary>
         <form id="admin-login">
           <label>Organiser PIN
             <input name="pin" type="password" required autocomplete="off">
@@ -77,6 +93,8 @@
           <button class="primary">Unlock</button>
         </form>
         <div id="admin-panel" hidden>
+          <h3>New players</h3>
+          <div id="waiting"></div>
           <form id="hours-form">
             <h3>Court booking</h3>
             <label>Date (Friday or Saturday)
@@ -101,6 +119,9 @@
             </label>
             <button class="primary">Add payment</button>
           </form>
+          <h3>Update a paid amount</h3>
+          <p class="muted small">Change the amount and press Update. 0 removes the payment.</p>
+          <div id="edit-payments"></div>
           <h3>All balances</h3>
           <div id="balances"></div>
         </div>

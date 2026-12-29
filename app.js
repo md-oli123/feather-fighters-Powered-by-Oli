@@ -49,13 +49,16 @@ async function refresh() {
     if (error.message === 'Please sign in again.') signOut();
     throw error;
   }
+  // Not approved yet: only the waiting screen, unless the organiser PIN was entered.
+  if (state.approved === false && !state.isAdmin) return show(true, true);
   render();
   show(true);
 }
 
-function show(signedIn) {
+function show(signedIn, waiting = false) {
   $('#landing').hidden = signedIn;
-  $('#dashboard').hidden = !signedIn;
+  $('#pending').hidden = !waiting;
+  $('#dashboard').hidden = !signedIn || waiting;
 }
 
 function signOut() {
@@ -190,14 +193,59 @@ function fillBooking() {
   form.misc.value = saved?.misc ?? 0;
 }
 
+function actionButton(label, className, action, success) {
+  return el('button', {
+    type: 'button',
+    textContent: label,
+    className,
+    onclick: () => run(async () => {
+      await action();
+      await refresh();
+    }, success),
+  });
+}
+
+function renderWaiting() {
+  const waiting = state.players.filter((p) => p.approved === false);
+  $('#waiting-count').textContent = waiting.length ? `${waiting.length} waiting` : '';
+  $('#waiting').replaceChildren(...(waiting.length
+    ? waiting.map((p) => el('div', { className: 'line' },
+      el('span', {}, el('strong', { textContent: p.name }), el('span', { className: 'muted small', textContent: ' ' + fmtMobile(p.mobile) })),
+      actionButton('Approve', 'primary', () => store.approve(pin, p.id), `${p.name} approved`),
+      actionButton('Reject', 'ghost', async () => {
+        if (confirm(`Remove ${p.name}?`)) await store.reject(pin, p.id);
+      }),
+    ))
+    : [el('p', { className: 'muted', textContent: 'No new players waiting.' })]));
+}
+
+function renderPaymentEditor() {
+  const nameOf = (id) => state.players.find((p) => p.id === id)?.name || 'Unknown';
+  const recent = [...state.payments].sort((a, b) => b.date.localeCompare(a.date));
+  $('#edit-payments').replaceChildren(...(recent.length
+    ? recent.map((pay) => {
+      const input = el('input', { type: 'number', step: '0.01', value: pay.amount, ariaLabel: `Amount paid by ${nameOf(pay.playerId)}` });
+      return el('div', { className: 'line' },
+        el('span', {}, el('strong', { textContent: nameOf(pay.playerId) }), el('span', { className: 'muted small', textContent: ' ' + fmtDate(pay.date) })),
+        input,
+        actionButton('Update', '', async () => {
+          if (input.value === '') throw new Error('Enter an amount (0 removes the payment).');
+          await store.updatePayment(pin, pay.id, Number(input.value));
+        }, 'Payment updated'));
+    })
+    : [el('p', { className: 'muted', textContent: 'No payments recorded yet.' })]));
+}
+
 function renderAdmin(rows, weekend) {
   $('#admin-login').hidden = state.isAdmin;
   $('#admin-panel').hidden = !state.isAdmin;
   if (!state.isAdmin) return;
+  renderWaiting();
+  renderPaymentEditor();
 
   const select = $('#pay-player');
   const chosen = select.value;
-  const sorted = [...state.players].sort((a, b) => a.name.localeCompare(b.name));
+  const sorted = state.players.filter((p) => p.approved !== false).sort((a, b) => a.name.localeCompare(b.name));
   select.replaceChildren(...sorted.map((p) => el('option', { value: p.id, textContent: `${p.name} (${fmtMobile(p.mobile)})` })));
   if (chosen) select.value = chosen;
 
@@ -237,7 +285,7 @@ $('#signup').addEventListener('submit', (event) => {
 
 $('#signout').addEventListener('click', signOut);
 
-$('#admin-login').addEventListener('submit', (event) => {
+function unlock(event) {
   event.preventDefault();
   const form = event.currentTarget;
   run(async () => {
@@ -249,8 +297,14 @@ $('#admin-login').addEventListener('submit', (event) => {
       throw error;
     }
     form.reset();
+    $('#organiser').open = true;
   });
-});
+}
+
+$('#admin-login').addEventListener('submit', unlock);
+$('#pending-login').addEventListener('submit', unlock);
+$('#check-again').addEventListener('click', () => run(refresh));
+$('#pending-signout').addEventListener('click', signOut);
 
 $('#hours-form').addEventListener('submit', (event) => {
   event.preventDefault();

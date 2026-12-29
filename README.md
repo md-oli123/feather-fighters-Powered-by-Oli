@@ -11,7 +11,8 @@ browser only, and the organiser PIN is `1234`.
 ## Share data between players (Supabase, free tier)
 1. Create a project at https://supabase.com.
 2. In **SQL Editor**, run `supabase/schema.sql`. (A project set up before miscellaneous expenses were added
-   runs `supabase/add-misc.sql` once instead.)
+   runs `supabase/add-misc.sql` once instead. To add player approval and payment editing, run
+   `supabase/add-approval.sql` once.)
 3. Run the PIN statement at the bottom of that file with your own long PIN. Do not commit the real PIN.
 4. Copy the project URL and anon/publishable key into `config.js`, then commit and push.
 
@@ -23,7 +24,8 @@ The app will be at https://md-oli123.github.io/feather-fighters-Powered-by-Oli/.
 Install: Android Chrome menu > *Install app*; iPhone Safari > Share > *Add to Home Screen*.
 
 ## Weekly use
-1. Players vote Yes or No.
+1. New players sign up and wait; the organiser approves them under **Organiser > New players**.
+   (On a new project the organiser enters the PIN on the waiting screen.) Approved players vote Yes or No.
 2. The organiser opens **Organiser**, saves the court hours and any miscellaneous expense for each day and records payments.
 3. After the day passes, the court fee plus miscellaneous expense is split between that day's Yes voters.
 
