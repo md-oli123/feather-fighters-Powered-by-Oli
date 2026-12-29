@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.supabase.co">
+  <title>Friday &amp; Saturday Feather Fighters Badminton</title>
+  <meta name="description" content="Sign up, vote for Friday and Saturday badminton, and track your dues.">
+  <meta name="theme-color" content="#0b5d3b">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <img src="icons/icon-192.png" alt="" width="64" height="64">
+      <h1>Friday &amp; Saturday<br>Feather Fighters Badminton</h1>
+      <p>Court fee <span id="rate">50</span> SAR per hour, split between that day's players.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <p id="demo-note" class="notice" hidden>Demo mode: data is saved on this device only, so other players cannot see it. Connect Supabase (see README) to share it.</p>
+    <noscript><p class="notice">Please enable JavaScript.</p></noscript>
+
+    <section id="landing">
+      <form id="signup" class="card">
+        <h2>Sign up or sign in</h2>
+        <label>Full name
+          <input name="fullName" required minlength="3" maxlength="80" autocomplete="name">
+        </label>
+        <label>Mobile number
+          <input name="mobile" type="tel" required maxlength="20" autocomplete="tel" placeholder="05XXXXXXXX">
+        </label>
+        <button class="primary">Join the team</button>
+        <p class="muted small">Your name and mobile number are visible to other signed-up players.</p>
+      </form>
+    </section>
+
+    <section id="dashboard" hidden>
+      <div class="row">
+        <div>
+          <h2 id="hello"></h2>
+          <p class="muted" id="my-mobile"></p>
+        </div>
+        <button id="signout" type="button" class="ghost">Sign out</button>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><span>Paid</span><strong id="paid"></strong></div>
+        <div class="stat"><span>Dues</span><strong id="dues"></strong></div>
+        <div class="stat" id="balance-card"><span id="balance-label">Balance</span><strong id="balance"></strong></div>
+      </div>
+
+      <h2>This weekend</h2>
+      <div class="grid" id="vote"></div>
+
+      <h2>Who is playing</h2>
+      <div class="grid" id="lineups"></div>
+
+      <h2>My games</h2>
+      <div class="card" id="history"></div>
+
+      <h2>My payments</h2>
+      <div class="card" id="payments"></div>
+
+      <details class="card">
+        <summary>Organiser</summary>
+        <form id="admin-login">
+          <label>Organiser PIN
+            <input name="pin" type="password" required autocomplete="off">
+          </label>
+          <button class="primary">Unlock</button>
+        </form>
+        <div id="admin-panel" hidden>
+          <form id="hours-form">
+            <h3>Court booking</h3>
+            <label>Date (Friday or Saturday)
+              <input id="hours-date" name="date" type="date" required>
+            </label>
+            <label>Hours booked
+              <input name="hours" type="number" min="0" max="24" step="0.5" required>
+            </label>
+            <button class="primary">Save hours</button>
+          </form>
+          <div id="booked"></div>
+          <form id="pay-form">
+            <h3>Record a payment</h3>
+            <label>Player
+              <select id="pay-player" name="player" required></select>
+            </label>
+            <label>Amount (SAR, negative to correct a mistake)
+              <input name="amount" type="number" step="0.01" required>
+            </label>
+            <button class="primary">Add payment</button>
+          </form>
+          <h3>All balances</h3>
+          <div id="balances"></div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
