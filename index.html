@@ -127,6 +127,14 @@
             <p class="muted small">Change the amount and press Update. 0 removes the payment.</p>
             <div id="edit-payments"></div>
           </details>
+          <details class="fold">
+            <summary>Remove a player</summary>
+            <label>Player
+              <select id="remove-player"></select>
+            </label>
+            <p class="muted small">Removed players are signed out and their upcoming votes are cancelled. Past games and payments are kept.</p>
+            <button id="remove-button" type="button" class="ghost">Remove player</button>
+          </details>
           <h3>All balances</h3>
           <div id="balances"></div>
         </div>

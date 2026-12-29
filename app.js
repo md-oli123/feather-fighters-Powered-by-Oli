@@ -20,6 +20,10 @@ const fmtDate = (iso) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB'
   weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC',
 });
 const fmtMobile = (m) => '+' + m;
+const isWaiting = (p) => p.approved === false && !p.removed;
+/** Approved players, plus removed ones whose past games and payments are kept. */
+const hasAccount = (p) => p.approved !== false || p.removed;
+const byName = (a, b) => a.name.localeCompare(b.name);
 const sessionOn = (date) => state.sessions.find((s) => s.date === date) || { hours: 0, misc: 0 };
 const miscSar = (misc) => sar(Math.round((misc || 0) * 100));
 
@@ -206,14 +210,14 @@ function actionButton(label, className, action, success) {
 }
 
 function renderWaiting() {
-  const waiting = state.players.filter((p) => p.approved === false);
+  const waiting = state.players.filter(isWaiting);
   $('#waiting-count').textContent = waiting.length ? `${waiting.length} waiting` : '';
   $('#waiting').replaceChildren(...(waiting.length
     ? waiting.map((p) => el('div', { className: 'line' },
       el('span', {}, el('strong', { textContent: p.name }), el('span', { className: 'muted small', textContent: ' ' + fmtMobile(p.mobile) })),
       actionButton('Approve', 'primary', () => store.approve(pin, p.id), `${p.name} approved`),
       actionButton('Reject', 'ghost', async () => {
-        if (confirm(`Remove ${p.name}?`)) await store.reject(pin, p.id);
+        if (confirm(`Remove ${p.name}?`)) await store.remove(pin, p.id);
       }),
     ))
     : [el('p', { className: 'muted', textContent: 'No new players waiting.' })]));
@@ -225,7 +229,7 @@ async function checkNewPlayers() {
   const before = state;
   const fresh = await store.getState(token, pin);
   if (state !== before) return; // signed out or refreshed while waiting
-  const waiting = (players) => players.filter((p) => p.approved === false);
+  const waiting = (players) => players.filter(isWaiting);
   const key = (players) => waiting(players).map((p) => p.id).sort().join();
   if (key(fresh.players) === key(state.players)) return;
   const known = new Set(state.players.map((p) => p.id));
@@ -236,14 +240,23 @@ async function checkNewPlayers() {
 }
 
 function playerOption(p) {
-  return el('option', { value: p.id, textContent: `${p.name} (${fmtMobile(p.mobile)})` });
+  return el('option', { value: p.id, textContent: `${p.name} (${fmtMobile(p.mobile)})${p.removed ? ' - removed' : ''}` });
+}
+
+/** Player list of the removal folding section. */
+function renderRemoval() {
+  const select = $('#remove-player');
+  const chosen = select.value;
+  const players = state.players.filter((p) => p.approved !== false && p.id !== state.me).sort(byName);
+  select.replaceChildren(el('option', { value: '', textContent: 'Choose a player' }), ...players.map(playerOption));
+  select.value = players.some((p) => p.id === chosen) ? chosen : '';
 }
 
 /** Payments of the one player chosen in the folding section. */
 function renderPaymentEditor() {
   const select = $('#edit-player');
   const chosen = select.value;
-  const players = state.players.filter((p) => p.approved !== false).sort((a, b) => a.name.localeCompare(b.name));
+  const players = state.players.filter(hasAccount).sort(byName);
   select.replaceChildren(el('option', { value: '', textContent: 'Choose a player' }), ...players.map(playerOption));
   select.value = players.some((p) => p.id === chosen) ? chosen : '';
 
@@ -271,10 +284,11 @@ function renderAdmin(rows, weekend) {
   if (!state.isAdmin) return;
   renderWaiting();
   renderPaymentEditor();
+  renderRemoval();
 
   const select = $('#pay-player');
   const chosen = select.value;
-  const sorted = state.players.filter((p) => p.approved !== false).sort((a, b) => a.name.localeCompare(b.name));
+  const sorted = state.players.filter(hasAccount).sort(byName);
   select.replaceChildren(...sorted.map(playerOption));
   if (chosen) select.value = chosen;
 
@@ -292,10 +306,10 @@ function renderAdmin(rows, weekend) {
   ));
   $('#balances').replaceChildren(table(
     ['Player', 'Mobile', 'Paid', 'Dues', 'Balance', 'After weekend'],
-    sorted.map((p) => {
+    sorted.filter((p) => !p.removed || rows.get(p.id).balance !== 0).map((p) => {
       const r = rows.get(p.id);
       const { after } = forecast(state, p.id, r.balance, weekend, todayISO());
-      return [p.name, fmtMobile(p.mobile), sar(r.paid), sar(r.due), sar(r.balance), sar(after)];
+      return [p.removed ? `${p.name} (removed)` : p.name, fmtMobile(p.mobile), sar(r.paid), sar(r.due), sar(r.balance), sar(after)];
     }),
     'No players yet.',
   ));
@@ -346,6 +360,16 @@ $('#hours-form').addEventListener('submit', (event) => {
 
 $('#hours-date').addEventListener('change', fillBooking);
 $('#edit-player').addEventListener('change', renderPaymentEditor);
+
+$('#remove-button').addEventListener('click', () => {
+  const player = state.players.find((p) => p.id === $('#remove-player').value);
+  if (!player) return toast('Choose a player.');
+  if (!confirm(`Remove ${player.name}? Their upcoming votes are cancelled. Past games and payments are kept.`)) return;
+  run(async () => {
+    await store.remove(pin, player.id);
+    await refresh();
+  }, `${player.name} removed`);
+});
 
 $('#pay-form').addEventListener('submit', (event) => {
   event.preventDefault();

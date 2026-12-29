@@ -7,6 +7,7 @@ create table if not exists ff_players (
   id uuid primary key default gen_random_uuid(),
   token uuid not null unique default gen_random_uuid(),
   approved boolean not null default false,
+  removed boolean not null default false,
   name text not null check (char_length(name) between 3 and 80),
   mobile text not null unique check (mobile ~ '^[1-9][0-9]{7,14}$')
 );
@@ -34,6 +35,7 @@ create table if not exists ff_settings (
 
 -- Upgrade from the earlier one-time-code version of this script (does nothing on a new project).
 alter table ff_players add column if not exists token uuid not null unique default gen_random_uuid();
+alter table ff_players add column if not exists removed boolean not null default false;
 drop function if exists ff_sign_in(text), ff_get_state(text), ff_vote(date, boolean), ff_player_id(), ff_phone();
 
 alter table ff_players  enable row level security;
@@ -73,6 +75,8 @@ begin
   if lower(v.name) <> lower(trim(p_name)) then
     raise exception 'This number is registered under a different name.';
   end if;
+  -- A removed player who signs up again waits for approval.
+  update ff_players set removed = false where id = v.id and removed;
   return v.token;
 end $$;
 
@@ -85,7 +89,7 @@ begin
   if not (v_ok or v_admin) then
     return json_build_object(
       'me', v_me, 'isAdmin', false, 'approved', false,
-      'players', (select json_agg(json_build_object('id', id, 'name', name, 'mobile', mobile, 'approved', approved))
+      'players', (select json_agg(json_build_object('id', id, 'name', name, 'mobile', mobile, 'approved', approved, 'removed', removed))
                   from ff_players where id = v_me),
       'sessions', '[]'::json, 'votes', '[]'::json, 'payments', '[]'::json);
   end if;
@@ -93,7 +97,7 @@ begin
     'me', v_me,
     'isAdmin', v_admin,
     'approved', v_ok,
-    'players', (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'mobile', mobile, 'approved', approved)), '[]')
+    'players', (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'mobile', mobile, 'approved', approved, 'removed', removed)), '[]')
                 from ff_players where v_admin or approved),
     'sessions', (select coalesce(json_agg(json_build_object('date', date, 'hours', hours, 'misc', misc)), '[]') from ff_sessions),
     'votes', (select coalesce(json_agg(json_build_object('playerId', player_id, 'date', date, 'playing', playing)), '[]') from ff_votes),
@@ -135,15 +139,19 @@ create or replace function ff_approve(p_pin text, p_player uuid) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   perform ff_check_pin(p_pin);
-  update ff_players set approved = true where id = p_player;
+  update ff_players set approved = true where id = p_player and not removed;
 end $$;
 
--- Only a player still waiting can be removed.
-create or replace function ff_reject(p_pin text, p_player uuid) returns void
+-- Past games and payments are kept, so other players' dues do not change.
+-- A player with neither is deleted. A new token signs the player out.
+drop function if exists ff_reject(text, uuid);
+create or replace function ff_remove_player(p_pin text, p_player uuid) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   perform ff_check_pin(p_pin);
-  delete from ff_players p where p.id = p_player and not p.approved
+  delete from ff_votes where player_id = p_player and (date >= ff_today() or not playing);
+  update ff_players set approved = false, removed = true, token = gen_random_uuid() where id = p_player;
+  delete from ff_players p where p.id = p_player
     and not exists (select 1 from ff_votes where player_id = p.id)
     and not exists (select 1 from ff_payments where player_id = p.id);
 end $$;
@@ -165,7 +173,7 @@ end $$;
 grant execute on function
   ff_sign_in(text, text), ff_get_state(uuid, text), ff_vote(uuid, date, boolean),
   ff_set_hours(text, date, numeric, numeric), ff_add_payment(text, uuid, numeric),
-  ff_approve(text, uuid), ff_reject(text, uuid), ff_update_payment(text, bigint, numeric)
+  ff_approve(text, uuid), ff_remove_player(text, uuid), ff_update_payment(text, bigint, numeric)
   to anon, authenticated;
 
 -- Internal helpers must not be callable from the app.

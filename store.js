@@ -22,7 +22,7 @@ class LocalStore {
 
   #player(db, token) {
     const player = db.players.find((p) => p.id === token);
-    if (!player) throw new Error('Please sign in again.');
+    if (!player || player.removed) throw new Error('Please sign in again.');
     return player;
   }
 
@@ -39,6 +39,10 @@ class LocalStore {
     let player = db.players.find((p) => p.mobile === number);
     if (player && player.name.toLowerCase() !== fullName.toLowerCase()) {
       throw new Error('This number is registered under a different name.');
+    }
+    if (player?.removed) {
+      player.removed = false; // waits for approval again
+      this.#write(db);
     }
     if (!player) {
       player = { id: crypto.randomUUID(), name: fullName, mobile: number, approved: false };
@@ -93,7 +97,7 @@ class LocalStore {
     this.#admin(pin);
     if (!Number.isFinite(amount) || amount === 0) throw new Error('Enter an amount.');
     const db = this.#read();
-    this.#player(db, playerId);
+    if (!db.players.some((p) => p.id === playerId)) throw new Error('Player not found.');
     db.payments.push({ id: crypto.randomUUID(), playerId, amount, date: todayISO() });
     this.#write(db);
   }
@@ -112,14 +116,21 @@ class LocalStore {
   async approve(pin, playerId) {
     this.#admin(pin);
     const db = this.#read();
-    this.#player(db, playerId).approved = true;
+    const player = db.players.find((p) => p.id === playerId && !p.removed);
+    if (player) player.approved = true;
     this.#write(db);
   }
 
-  async reject(pin, playerId) {
+  async remove(pin, playerId) {
     this.#admin(pin);
     const db = this.#read();
-    db.players = db.players.filter((p) => p.id !== playerId || p.approved);
+    const player = db.players.find((p) => p.id === playerId);
+    if (!player) return;
+    const today = todayISO();
+    db.votes = db.votes.filter((v) => v.playerId !== playerId || (v.playing && v.date < today));
+    Object.assign(player, { approved: false, removed: true });
+    const hasHistory = [...db.votes, ...db.payments].some((r) => r.playerId === playerId);
+    if (!hasHistory) db.players = db.players.filter((p) => p !== player);
     this.#write(db);
   }
 }
@@ -169,8 +180,8 @@ class SupabaseStore {
     return this.#rpc('ff_approve', { p_pin: pin, p_player: playerId });
   }
 
-  reject(pin, playerId) {
-    return this.#rpc('ff_reject', { p_pin: pin, p_player: playerId });
+  remove(pin, playerId) {
+    return this.#rpc('ff_remove_player', { p_pin: pin, p_player: playerId });
   }
 }
 
