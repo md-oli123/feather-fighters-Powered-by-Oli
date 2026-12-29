@@ -219,21 +219,34 @@ function renderWaiting() {
     : [el('p', { className: 'muted', textContent: 'No new players waiting.' })]));
 }
 
+function playerOption(p) {
+  return el('option', { value: p.id, textContent: `${p.name} (${fmtMobile(p.mobile)})` });
+}
+
+/** Payments of the one player chosen in the folding section. */
 function renderPaymentEditor() {
-  const nameOf = (id) => state.players.find((p) => p.id === id)?.name || 'Unknown';
-  const recent = [...state.payments].sort((a, b) => b.date.localeCompare(a.date));
+  const select = $('#edit-player');
+  const chosen = select.value;
+  const players = state.players.filter((p) => p.approved !== false).sort((a, b) => a.name.localeCompare(b.name));
+  select.replaceChildren(el('option', { value: '', textContent: 'Choose a player' }), ...players.map(playerOption));
+  select.value = players.some((p) => p.id === chosen) ? chosen : '';
+
+  const player = players.find((p) => p.id === select.value);
+  if (!player) return $('#edit-payments').replaceChildren();
+  const recent = state.payments.filter((p) => p.playerId === player.id)
+    .sort((a, b) => b.date.localeCompare(a.date));
   $('#edit-payments').replaceChildren(...(recent.length
     ? recent.map((pay) => {
-      const input = el('input', { type: 'number', step: '0.01', value: pay.amount, ariaLabel: `Amount paid by ${nameOf(pay.playerId)}` });
+      const input = el('input', { type: 'number', step: '0.01', value: pay.amount, ariaLabel: `Amount paid by ${player.name} on ${fmtDate(pay.date)}` });
       return el('div', { className: 'line' },
-        el('span', {}, el('strong', { textContent: nameOf(pay.playerId) }), el('span', { className: 'muted small', textContent: ' ' + fmtDate(pay.date) })),
+        el('span', { textContent: fmtDate(pay.date) }),
         input,
         actionButton('Update', '', async () => {
           if (input.value === '') throw new Error('Enter an amount (0 removes the payment).');
           await store.updatePayment(pin, pay.id, Number(input.value));
         }, 'Payment updated'));
     })
-    : [el('p', { className: 'muted', textContent: 'No payments recorded yet.' })]));
+    : [el('p', { className: 'muted', textContent: `No payments recorded for ${player.name}.` })]));
 }
 
 function renderAdmin(rows, weekend) {
@@ -246,7 +259,7 @@ function renderAdmin(rows, weekend) {
   const select = $('#pay-player');
   const chosen = select.value;
   const sorted = state.players.filter((p) => p.approved !== false).sort((a, b) => a.name.localeCompare(b.name));
-  select.replaceChildren(...sorted.map((p) => el('option', { value: p.id, textContent: `${p.name} (${fmtMobile(p.mobile)})` })));
+  select.replaceChildren(...sorted.map(playerOption));
   if (chosen) select.value = chosen;
 
   const dateInput = $('#hours-date');
@@ -316,6 +329,7 @@ $('#hours-form').addEventListener('submit', (event) => {
 });
 
 $('#hours-date').addEventListener('change', fillBooking);
+$('#edit-player').addEventListener('change', renderPaymentEditor);
 
 $('#pay-form').addEventListener('submit', (event) => {
   event.preventDefault();

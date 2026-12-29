@@ -27,7 +27,7 @@ Plain HTML, CSS and ES modules. No build step, no runtime dependencies.
 - Balance = payments - dues. Negative means the player owes money.
 - Balance carries forward: credit is used by later games automatically. `forecast` previews the weekend.
 - New players are pending until the organiser approves them: no voting and no other players' data.
-- The organiser can change a recorded payment; 0 removes it.
+- The organiser can change a recorded payment (folding section, chosen player only); 0 removes it.
 - Only the organiser (PIN) records court hours, miscellaneous expenses and payments.
 
 ## Sign-in

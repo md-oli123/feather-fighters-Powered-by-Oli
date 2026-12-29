@@ -119,9 +119,14 @@
             </label>
             <button class="primary">Add payment</button>
           </form>
-          <h3>Update a paid amount</h3>
-          <p class="muted small">Change the amount and press Update. 0 removes the payment.</p>
-          <div id="edit-payments"></div>
+          <details class="fold">
+            <summary>Update a paid amount</summary>
+            <label>Player
+              <select id="edit-player"></select>
+            </label>
+            <p class="muted small">Change the amount and press Update. 0 removes the payment.</p>
+            <div id="edit-payments"></div>
+          </details>
           <h3>All balances</h3>
           <div id="balances"></div>
         </div>

@@ -58,3 +58,5 @@ details form, #admin-panel h3 { margin-top: 1rem; }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
 .line > span { flex: 1 1 12rem; }
 .line input { width: 7rem; }
+.fold { margin-top: 1rem; border: 1px solid var(--line); border-radius: 10px; padding: .75rem; }
+.fold label { margin-top: .75rem; }
