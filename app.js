@@ -4,7 +4,10 @@ import { store } from './store.js';
 const $ = (sel) => document.querySelector(sel);
 const TOKEN_KEY = 'ff.token';
 
-let token = localStorage.getItem(TOKEN_KEY);
+// sessionStorage: closing the app signs you out, so the next visit needs a new code.
+localStorage.removeItem(TOKEN_KEY); // drop sign-ins remembered by the earlier version
+let token = sessionStorage.getItem(TOKEN_KEY);
+let pending = null; // { name, mobile } waiting for its code
 let pin = '';
 let state = null;
 
@@ -58,7 +61,8 @@ function show(signedIn) {
 }
 
 function signOut() {
-  localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
+  resetSignIn();
   token = null;
   pin = '';
   state = null;
@@ -198,16 +202,44 @@ function renderAdmin(rows, weekend) {
   ));
 }
 
+function resetSignIn() {
+  pending = null;
+  $('#otp').reset();
+  $('#otp').hidden = true;
+  $('#signup').hidden = false;
+}
+
+async function sendCode() {
+  const { demoCode } = await store.requestOtp(pending.name, pending.mobile);
+  $('#signup').hidden = true;
+  $('#otp').hidden = false;
+  $('#otp-info').textContent = demoCode
+    ? `Demo mode sends no SMS. Your code is ${demoCode}.`
+    : `We sent a code by SMS to ${pending.mobile}.`;
+  $('#otp').code.focus();
+}
+
 $('#signup').addEventListener('submit', (event) => {
   event.preventDefault();
   const form = event.currentTarget;
+  pending = { name: form.fullName.value, mobile: form.mobile.value };
+  run(sendCode);
+});
+
+$('#otp').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
   run(async () => {
-    token = await store.signIn(form.fullName.value, form.mobile.value);
-    localStorage.setItem(TOKEN_KEY, token);
-    form.reset();
+    token = await store.verifyOtp(pending.name, pending.mobile, form.code.value.trim());
+    sessionStorage.setItem(TOKEN_KEY, token);
+    resetSignIn();
+    $('#signup').reset();
     await refresh();
   });
 });
+
+$('#resend').addEventListener('click', () => run(sendCode, 'New code requested'));
+$('#change-number').addEventListener('click', resetSignIn);
 
 $('#signout').addEventListener('click', signOut);
 
@@ -230,7 +262,7 @@ $('#hours-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   run(async () => {
-    await store.setHours(pin, form.date.value, Number(form.hours.value));
+    await store.setHours(token, pin, form.date.value, Number(form.hours.value));
     await refresh();
   }, 'Court hours saved');
 });
@@ -239,7 +271,7 @@ $('#pay-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   run(async () => {
-    await store.addPayment(pin, form.player.value, Number(form.amount.value));
+    await store.addPayment(token, pin, form.player.value, Number(form.amount.value));
     form.amount.value = '';
     await refresh();
   }, 'Payment recorded');

@@ -27,6 +27,11 @@ Plain HTML, CSS and ES modules. No build step, no runtime dependencies.
 - Balance = payments - dues. Negative means the player owes money.
 - Only the organiser (PIN) records court hours and payments.
 
+## Sign-in
+- Every sign-in requires a one-time code (`requestOtp` then `verifyOtp`). Never remember a login
+  beyond `sessionStorage`.
+- Server functions identify the player from the OTP login's phone claim, never from client input.
+
 ## Conventions
 - UI content width is medium (`--width: 760px` in `styles.css`).
 - Rules enforced in `LocalStore` must also be enforced in `schema.sql`, and the reverse.
