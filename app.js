@@ -1,4 +1,4 @@
-import { RATE_PER_HOUR, todayISO, thisWeekend, votersOn, splitFee, ledger, courtFeeHalalas } from './logic.js';
+import { RATE_PER_HOUR, todayISO, thisWeekend, votersOn, splitFee, ledger, courtFeeHalalas, dayCostHalalas, forecast } from './logic.js';
 import { store } from './store.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -20,7 +20,8 @@ const fmtDate = (iso) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB'
   weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC',
 });
 const fmtMobile = (m) => '+' + m;
-const hoursOn = (date) => state.sessions.find((s) => s.date === date)?.hours || 0;
+const sessionOn = (date) => state.sessions.find((s) => s.date === date) || { hours: 0, misc: 0 };
+const miscSar = (misc) => sar(Math.round((misc || 0) * 100));
 
 let toastTimer;
 function toast(message) {
@@ -80,6 +81,9 @@ function render() {
   $('#balance-label').textContent = mine.balance < 0 ? 'You owe' : 'Credit';
   $('#balance-card').className = 'stat ' + (mine.balance < 0 ? 'owe' : 'ok');
 
+  const next = forecast(state, state.me, mine.balance, weekend, today);
+  $('#carry').textContent = carryText(mine.balance, next);
+
   $('#vote').replaceChildren(...weekend.map((date) => voteCard(date, today)));
   $('#lineups').replaceChildren(...weekend.map(lineup));
   renderHistory(mine);
@@ -87,10 +91,19 @@ function render() {
   renderAdmin(rows, weekend);
 }
 
+function carryText(balance, { share, after }) {
+  const now = balance > 0 ? `Your credit of ${sar(balance)}` : balance < 0 ? `You owe ${sar(-balance)} from earlier` : 'Your balance is zero';
+  if (!share) return balance > 0 ? `${now} carries forward to your next game.` : `${now}.`;
+  const result = after >= 0 ? `${sar(after)} credit left` : `${sar(-after)} to pay`;
+  const used = balance > 0 ? `${now} will be used for this weekend` : now;
+  return `${used}. Estimated share this weekend: ${sar(share)}. Result: ${result}.`;
+}
+
 function voteCard(date, today) {
   const voters = votersOn(state.votes, date);
   const myVote = state.votes.find((v) => v.playerId === state.me && v.date === date);
-  const hours = hoursOn(date);
+  const { hours, misc = 0 } = sessionOn(date);
+  const total = dayCostHalalas({ hours, misc });
   const closed = date < today;
 
   const button = (label, playing) => el('button', {
@@ -106,10 +119,11 @@ function voteCard(date, today) {
   });
 
   let fee = 'Court hours not booked yet';
-  if (hours > 0) {
+  if (total > 0) {
     const count = voters.length + (myVote?.playing || closed ? 0 : 1);
-    const each = count ? Math.ceil(courtFeeHalalas(hours) / count) : 0;
-    fee = `${hours} h court = ${sar(courtFeeHalalas(hours))}`;
+    const each = count ? Math.ceil(total / count) : 0;
+    fee = hours > 0 ? `${hours} h court = ${sar(courtFeeHalalas(hours))}` : 'Court hours not booked yet';
+    if (misc > 0) fee += ` + misc ${miscSar(misc)} = ${sar(total)}`;
     if (count) fee += myVote?.playing
       ? ` · your share about ${sar(each)}`
       : ` · ${closed ? 'share' : 'share if you join'} about ${sar(each)}`;
@@ -125,7 +139,7 @@ function voteCard(date, today) {
 
 function lineup(date) {
   const voters = votersOn(state.votes, date);
-  const shares = splitFee(hoursOn(date), voters);
+  const shares = splitFee(dayCostHalalas(sessionOn(date)), voters);
   const players = voters.map((id) => state.players.find((p) => p.id === id))
     .filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
 
@@ -136,7 +150,7 @@ function lineup(date) {
         el('span', {},
           el('strong', { textContent: p.name }),
           el('a', { className: 'muted small', href: `tel:+${p.mobile}`, textContent: fmtMobile(p.mobile) })),
-        el('span', { className: 'small', textContent: hoursOn(date) > 0 ? sar(shares.get(p.id)) : '' }),
+        el('span', { className: 'small', textContent: dayCostHalalas(sessionOn(date)) > 0 ? sar(shares.get(p.id)) : '' }),
       )))
       : el('p', { className: 'muted', textContent: 'No one has voted yes yet.' }),
   );
@@ -152,8 +166,8 @@ function table(headings, rows, empty) {
 
 function renderHistory(mine) {
   $('#history').replaceChildren(table(
-    ['Day played', 'Players', 'Hours', 'Your share'],
-    mine.played.map((d) => [fmtDate(d.date), d.players, d.hours, sar(d.share)]),
+    ['Day played', 'Players', 'Hours', 'Misc', 'Your share'],
+    mine.played.map((d) => [fmtDate(d.date), d.players, d.hours, miscSar(d.misc), sar(d.share)]),
     'No charged games yet. A day is charged after it has passed.',
   ));
 }
@@ -168,6 +182,14 @@ function renderPayments() {
   ));
 }
 
+/** Shows what is already saved for the chosen date, so saving does not wipe it. */
+function fillBooking() {
+  const form = $('#hours-form');
+  const saved = state.sessions.find((s) => s.date === form.date.value);
+  form.hours.value = saved?.hours ?? '';
+  form.misc.value = saved?.misc ?? 0;
+}
+
 function renderAdmin(rows, weekend) {
   $('#admin-login').hidden = state.isAdmin;
   $('#admin-panel').hidden = !state.isAdmin;
@@ -180,19 +202,23 @@ function renderAdmin(rows, weekend) {
   if (chosen) select.value = chosen;
 
   const dateInput = $('#hours-date');
-  if (!dateInput.value) dateInput.value = weekend[0];
+  if (!dateInput.value) {
+    dateInput.value = weekend[0];
+    fillBooking();
+  }
 
   $('#booked').replaceChildren(table(
-    ['Day', 'Hours', 'Fee', 'Players'],
+    ['Day', 'Hours', 'Court fee', 'Misc', 'Total', 'Players'],
     [...state.sessions].sort((a, b) => b.date.localeCompare(a.date))
-      .map((s) => [fmtDate(s.date), s.hours, sar(courtFeeHalalas(s.hours)), votersOn(state.votes, s.date).length]),
-    'No court hours booked yet.',
+      .map((s) => [fmtDate(s.date), s.hours, sar(courtFeeHalalas(s.hours)), miscSar(s.misc), sar(dayCostHalalas(s)), votersOn(state.votes, s.date).length]),
+    'Nothing booked yet.',
   ));
   $('#balances').replaceChildren(table(
-    ['Player', 'Mobile', 'Paid', 'Dues', 'Balance'],
+    ['Player', 'Mobile', 'Paid', 'Dues', 'Balance', 'After weekend'],
     sorted.map((p) => {
       const r = rows.get(p.id);
-      return [p.name, fmtMobile(p.mobile), sar(r.paid), sar(r.due), sar(r.balance)];
+      const { after } = forecast(state, p.id, r.balance, weekend, todayISO());
+      return [p.name, fmtMobile(p.mobile), sar(r.paid), sar(r.due), sar(r.balance), sar(after)];
     }),
     'No players yet.',
   ));
@@ -230,10 +256,12 @@ $('#hours-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   run(async () => {
-    await store.setHours(pin, form.date.value, Number(form.hours.value));
+    await store.setHours(pin, form.date.value, Number(form.hours.value), Number(form.misc.value));
     await refresh();
-  }, 'Court hours saved');
+  }, 'Booking saved');
 });
+
+$('#hours-date').addEventListener('change', fillBooking);
 
 $('#pay-form').addEventListener('submit', (event) => {
   event.preventDefault();

@@ -11,7 +11,8 @@ create table if not exists ff_players (
 );
 create table if not exists ff_sessions (
   date date primary key check (extract(isodow from date) in (5, 6)),
-  hours numeric(4,2) not null check (hours between 0 and 24)
+  hours numeric(4,2) not null check (hours between 0 and 24),
+  misc numeric(10,2) not null default 0 check (misc >= 0)
 );
 create table if not exists ff_votes (
   player_id uuid not null references ff_players(id),
@@ -83,7 +84,7 @@ begin
     'me', v_me,
     'isAdmin', v_admin,
     'players', (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'mobile', mobile)), '[]') from ff_players),
-    'sessions', (select coalesce(json_agg(json_build_object('date', date, 'hours', hours)), '[]') from ff_sessions),
+    'sessions', (select coalesce(json_agg(json_build_object('date', date, 'hours', hours, 'misc', misc)), '[]') from ff_sessions),
     'votes', (select coalesce(json_agg(json_build_object('playerId', player_id, 'date', date, 'playing', playing)), '[]') from ff_votes),
     'payments', (select coalesce(json_agg(json_build_object('playerId', player_id, 'amount', amount, 'date', date)), '[]')
                  from ff_payments where v_admin or player_id = v_me)
@@ -101,12 +102,12 @@ begin
   on conflict (player_id, date) do update set playing = excluded.playing;
 end $$;
 
-create or replace function ff_set_hours(p_pin text, p_date date, p_hours numeric) returns void
+create or replace function ff_set_hours(p_pin text, p_date date, p_hours numeric, p_misc numeric default 0) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   perform ff_check_pin(p_pin);
-  insert into ff_sessions (date, hours) values (p_date, p_hours)
-  on conflict (date) do update set hours = excluded.hours;
+  insert into ff_sessions (date, hours, misc) values (p_date, p_hours, p_misc)
+  on conflict (date) do update set hours = excluded.hours, misc = excluded.misc;
 end $$;
 
 create or replace function ff_add_payment(p_pin text, p_player uuid, p_amount numeric) returns void
@@ -119,7 +120,7 @@ end $$;
 -- The app signs in without a Supabase login, so it calls these as "anon".
 grant execute on function
   ff_sign_in(text, text), ff_get_state(uuid, text), ff_vote(uuid, date, boolean),
-  ff_set_hours(text, date, numeric), ff_add_payment(text, uuid, numeric)
+  ff_set_hours(text, date, numeric, numeric), ff_add_payment(text, uuid, numeric)
   to anon, authenticated;
 
 -- Internal helpers must not be callable from the app.

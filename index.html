@@ -54,6 +54,8 @@
         <div class="stat" id="balance-card"><span id="balance-label">Balance</span><strong id="balance"></strong></div>
       </div>
 
+      <p id="carry" class="card"></p>
+
       <h2>This weekend</h2>
       <div class="grid" id="vote"></div>
 
@@ -83,7 +85,10 @@
             <label>Hours booked
               <input name="hours" type="number" min="0" max="24" step="0.5" required>
             </label>
-            <button class="primary">Save hours</button>
+            <label>Miscellaneous (SAR)
+              <input name="misc" type="number" min="0" max="100000" step="0.01" value="0" required>
+            </label>
+            <button class="primary">Save booking</button>
           </form>
           <div id="booked"></div>
           <form id="pay-form">

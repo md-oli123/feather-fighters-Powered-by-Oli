@@ -20,12 +20,13 @@ Plain HTML, CSS and ES modules. No build step, no runtime dependencies.
 
 ## Business rules
 - Court fee is 50 SAR per hour.
-- Each day's fee (hours x 50) is split equally between that day's "Yes" voters.
+- Each day's cost (hours x 50, plus miscellaneous expense) is split equally between that day's "Yes" voters.
 - A "Yes" vote means the player played. No vote means no charge.
 - A day is charged once it has passed (Asia/Riyadh). Until then the share is an estimate.
 - Voting is open up to and including the play day.
 - Balance = payments - dues. Negative means the player owes money.
-- Only the organiser (PIN) records court hours and payments.
+- Balance carries forward: credit is used by later games automatically. `forecast` previews the weekend.
+- Only the organiser (PIN) records court hours, miscellaneous expenses and payments.
 
 ## Sign-in
 - Name plus mobile number only. No one-time code (owner's decision).

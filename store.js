@@ -68,13 +68,14 @@ class LocalStore {
     this.#write(db);
   }
 
-  async setHours(pin, date, hours) {
+  async setHours(pin, date, hours, misc) {
     this.#admin(pin);
     if (!isPlayDay(date)) throw new Error('Choose a Friday or Saturday.');
     if (!(hours >= 0 && hours <= 24)) throw new Error('Hours must be between 0 and 24.');
+    if (!(misc >= 0 && misc <= 100000)) throw new Error('Enter a valid miscellaneous amount.');
     const db = this.#read();
     db.sessions = db.sessions.filter((s) => s.date !== date);
-    db.sessions.push({ date, hours });
+    db.sessions.push({ date, hours, misc });
     this.#write(db);
   }
 
@@ -117,8 +118,8 @@ class SupabaseStore {
     return this.#rpc('ff_vote', { p_token: token, p_date: date, p_playing: playing });
   }
 
-  setHours(pin, date, hours) {
-    return this.#rpc('ff_set_hours', { p_pin: pin, p_date: date, p_hours: hours });
+  setHours(pin, date, hours, misc) {
+    return this.#rpc('ff_set_hours', { p_pin: pin, p_date: date, p_hours: hours, p_misc: misc });
   }
 
   addPayment(pin, playerId, amount) {
