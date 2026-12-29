@@ -1,4 +1,4 @@
-# Friday & Saturday Feather Fighters Badminton
+# Feather Fighters Powered by AI Oli
 
 Sign up with name and mobile, confirm a one-time code (asked at every sign-in), vote Yes or No for Friday and Saturday, see who is playing,
 and track what you paid and what you owe. Court fee: 50 SAR per hour.

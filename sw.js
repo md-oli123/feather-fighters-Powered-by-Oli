@@ -1,5 +1,5 @@
 // Network first, so updates arrive immediately; cache is the offline fallback.
-const CACHE = 'feather-fighters-v2';
+const CACHE = 'feather-fighters-v3';
 const SHELL = [
   './', 'index.html', 'styles.css', 'app.js', 'logic.js', 'store.js', 'config.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',

@@ -1,4 +1,4 @@
-# Friday & Saturday Feather Fighters Badminton
+# Feather Fighters Powered by AI Oli
 
 Installable PWA for a weekend badminton group: sign-up, voting, player lists and dues.
 Plain HTML, CSS and ES modules. No build step, no runtime dependencies.
