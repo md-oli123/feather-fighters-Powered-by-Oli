@@ -1,12 +1,11 @@
 -- Run once in Supabase > SQL Editor. Then set your organiser PIN (last lines).
--- Sign-in is by SMS one-time code: enable Authentication > Sign In / Providers > Phone
--- and connect an SMS provider. Players are identified by the verified number in their login.
 -- Tables have row level security with no policies: the app can only use the functions below.
 
 create extension if not exists pgcrypto with schema extensions;
 
 create table if not exists ff_players (
   id uuid primary key default gen_random_uuid(),
+  token uuid not null unique default gen_random_uuid(),
   name text not null check (char_length(name) between 3 and 80),
   mobile text not null unique check (mobile ~ '^[1-9][0-9]{7,14}$')
 );
@@ -31,6 +30,10 @@ create table if not exists ff_settings (
   pin_hash text not null
 );
 
+-- Upgrade from the earlier one-time-code version of this script (does nothing on a new project).
+alter table ff_players add column if not exists token uuid not null unique default gen_random_uuid();
+drop function if exists ff_sign_in(text), ff_get_state(text), ff_vote(date, boolean), ff_player_id(), ff_phone();
+
 alter table ff_players  enable row level security;
 alter table ff_sessions enable row level security;
 alter table ff_votes    enable row level security;
@@ -49,40 +52,31 @@ begin
   end if;
 end $$;
 
--- The caller's mobile number, only if this login was made with a one-time code.
-create or replace function ff_phone() returns text language plpgsql stable as $$
-declare v_phone text := regexp_replace(coalesce(auth.jwt() ->> 'phone', ''), '[^0-9]', '', 'g');
-begin
-  if v_phone = '' or not coalesce(auth.jwt() -> 'amr' @> '[{"method":"otp"}]', false) then
-    raise exception 'Please sign in again.';
-  end if;
-  return v_phone;
-end $$;
-
-create or replace function ff_player_id() returns uuid
+create or replace function ff_player_id(p_token uuid) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare v_id uuid;
 begin
-  select id into v_id from ff_players where mobile = ff_phone();
+  select id into v_id from ff_players where token = p_token;
   if v_id is null then raise exception 'Please sign in again.'; end if;
   return v_id;
 end $$;
 
-create or replace function ff_sign_in(p_name text) returns void
+create or replace function ff_sign_in(p_name text, p_mobile text) returns uuid
 language plpgsql security definer set search_path = public as $$
-declare v_phone text := ff_phone(); v_name text;
+declare v ff_players;
 begin
-  insert into ff_players (name, mobile) values (trim(p_name), v_phone)
+  insert into ff_players (name, mobile) values (trim(p_name), p_mobile)
   on conflict (mobile) do nothing;
-  select name into v_name from ff_players where mobile = v_phone;
-  if lower(v_name) <> lower(trim(p_name)) then
+  select * into v from ff_players where mobile = p_mobile;
+  if lower(v.name) <> lower(trim(p_name)) then
     raise exception 'This number is registered under a different name.';
   end if;
+  return v.token;
 end $$;
 
-create or replace function ff_get_state(p_pin text default null) returns json
+create or replace function ff_get_state(p_token uuid, p_pin text default null) returns json
 language plpgsql security definer set search_path = public as $$
-declare v_me uuid := ff_player_id(); v_admin boolean := false;
+declare v_me uuid := ff_player_id(p_token); v_admin boolean := false;
 begin
   if p_pin is not null then perform ff_check_pin(p_pin); v_admin := true; end if;
   return json_build_object(
@@ -96,9 +90,9 @@ begin
   );
 end $$;
 
-create or replace function ff_vote(p_date date, p_playing boolean) returns void
+create or replace function ff_vote(p_token uuid, p_date date, p_playing boolean) returns void
 language plpgsql security definer set search_path = public as $$
-declare v_me uuid := ff_player_id();
+declare v_me uuid := ff_player_id(p_token);
 begin
   if p_date < ff_today() or p_date > ff_today() + 13 or extract(isodow from p_date) not in (5, 6) then
     raise exception 'Voting is closed for that day.';
@@ -110,7 +104,6 @@ end $$;
 create or replace function ff_set_hours(p_pin text, p_date date, p_hours numeric) returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  perform ff_player_id();
   perform ff_check_pin(p_pin);
   insert into ff_sessions (date, hours) values (p_date, p_hours)
   on conflict (date) do update set hours = excluded.hours;
@@ -119,20 +112,18 @@ end $$;
 create or replace function ff_add_payment(p_pin text, p_player uuid, p_amount numeric) returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  perform ff_player_id();
   perform ff_check_pin(p_pin);
   insert into ff_payments (player_id, amount, date) values (p_player, p_amount, ff_today());
 end $$;
 
--- Only OTP-signed-in users may call the app functions; helpers are internal.
-revoke execute on function
-  ff_check_pin(text), ff_phone(), ff_player_id(), ff_sign_in(text), ff_get_state(text),
-  ff_vote(date, boolean), ff_set_hours(text, date, numeric), ff_add_payment(text, uuid, numeric)
-  from public, anon, authenticated;
+-- The app signs in without a Supabase login, so it calls these as "anon".
 grant execute on function
-  ff_sign_in(text), ff_get_state(text), ff_vote(date, boolean),
+  ff_sign_in(text, text), ff_get_state(uuid, text), ff_vote(uuid, date, boolean),
   ff_set_hours(text, date, numeric), ff_add_payment(text, uuid, numeric)
-  to authenticated;
+  to anon, authenticated;
+
+-- Internal helpers must not be callable from the app.
+revoke execute on function ff_check_pin(text), ff_player_id(uuid) from public, anon, authenticated;
 
 -- Set the organiser PIN: replace the text below (use 8+ characters), then run.
 -- insert into ff_settings (pin_hash)

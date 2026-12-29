@@ -28,9 +28,8 @@ Plain HTML, CSS and ES modules. No build step, no runtime dependencies.
 - Only the organiser (PIN) records court hours and payments.
 
 ## Sign-in
-- Every sign-in requires a one-time code (`requestOtp` then `verifyOtp`). Never remember a login
-  beyond `sessionStorage`.
-- Server functions identify the player from the OTP login's phone claim, never from client input.
+- Name plus mobile number only. No one-time code (owner's decision).
+- The server returns a per-player token, which the app keeps in `localStorage`.
 
 ## Conventions
 - UI content width is medium (`--width: 760px` in `styles.css`).

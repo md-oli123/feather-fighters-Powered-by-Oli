@@ -34,18 +34,8 @@
         <label>Mobile number
           <input name="mobile" type="tel" required maxlength="20" autocomplete="tel" placeholder="05XXXXXXXX">
         </label>
-        <button class="primary">Send code</button>
+        <button class="primary">Join the team</button>
         <p class="muted small">Your name and mobile number are visible to other signed-up players.</p>
-      </form>
-      <form id="otp" class="card" hidden>
-        <h2>Enter your code</h2>
-        <p id="otp-info" class="muted"></p>
-        <label>One-time code
-          <input name="code" required inputmode="numeric" autocomplete="one-time-code" pattern="\s*[0-9]{6}\s*" maxlength="8">
-        </label>
-        <button class="primary">Verify and sign in</button>
-        <button id="resend" type="button">Send a new code</button>
-        <button id="change-number" type="button" class="ghost">Change number</button>
       </form>
     </section>
 
