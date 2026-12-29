@@ -20,7 +20,7 @@ browser only, the one-time code is shown on screen, and the organiser PIN is `12
 ## Publish so phones can install it
 GitHub Pages is free for public repositories: **Settings > General > Change visibility > Public**,
 then **Settings > Pages > Deploy from a branch > main / (root)**.
-The app will be at https://md-oli123.github.io/feather-fighters/.
+The app will be at https://md-oli123.github.io/feather-fighters-Powered-by-Oli/.
 
 Install: Android Chrome menu > *Install app*; iPhone Safari > Share > *Add to Home Screen*.
 
